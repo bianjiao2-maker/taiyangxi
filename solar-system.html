@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D太阳系可视化</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            background: #000;
+        }
+        
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #info-panel {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            font-size: 16px;
+            z-index: 100;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(5px);
+        }
+        
+        #info-panel h3 {
+            margin-bottom: 10px;
+            color: #ffd700;
+            font-size: 18px;
+        }
+        
+        #info-panel p {
+            margin: 5px 0;
+            line-height: 1.5;
+        }
+        
+        #controls {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 100;
+        }
+        
+        #auto-rotate-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        #auto-rotate-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+        
+        #auto-rotate-btn.active {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+        
+        #instructions {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            color: #ccc;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 13px;
+            z-index: 100;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div id="info-panel">
+        <h3>行星信息</h3>
+        <p id="planet-name">未选中行星</p>
+        <p id="orbit-period">-</p>
+    </div>
+    
+    <div id="controls">
+        <button id="auto-rotate-btn">自动旋转</button>
+    </div>
+    
+    <div id="instructions">
+        鼠标左键：旋转视角 | 鼠标滚轮：缩放 | 点击行星：查看详情
+    </div>
+    
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+            "three/": "https://unpkg.com/three@0.128.0/"
+        }
+    }
+    </script>
+    
+    <script type="module">
+        import * as THREE from 'https://unpkg.com/three@0.128.0/build/three.module.js';
+        import { OrbitControls } from 'https://unpkg.com/three@0.128.0/examples/jsm/controls/OrbitControls.js';
+        
+        // 场景、相机、渲染器
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(
+            75,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            1000
+        );
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+        
+        // 相机位置
+        camera.position.set(0, 50, 100);
+        
+        // OrbitControls
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.minDistance = 30;
+        controls.maxDistance = 300;
+        controls.maxPolarAngle = Math.PI * 0.9;
+        
+        // 自动旋转状态
+        let autoRotate = false;
+        const autoRotateBtn = document.getElementById('auto-rotate-btn');
+        
+        autoRotateBtn.addEventListener('click', () => {
+            autoRotate = !autoRotate;
+            autoRotateBtn.classList.toggle('active', autoRotate);
+            autoRotateBtn.textContent = autoRotate ? '停止旋转' : '自动旋转';
+        });
+        
+        // 行星数据
+        const planetData = [
+            {
+                name: '水星',
+                radius: 1.5,
+                orbitRadius: 15,
+                orbitSpeed: 0.04,
+                color: 0xb5b5b5,
+                orbitPeriod: 88,
+                description: '公转周期：88地球日'
+            },
+            {
+                name: '金星',
+                radius: 2.2,
+                orbitRadius: 22,
+                orbitSpeed: 0.03,
+                color: 0xffc649,
+                orbitPeriod: 225,
+                description: '公转周期：225地球日'
+            },
+            {
+                name: '地球',
+                radius: 2.4,
+                orbitRadius: 30,
+                orbitSpeed: 0.02,
+                color: 0x6b93d6,
+                orbitPeriod: 365,
+                description: '公转周期：365地球日'
+            },
+            {
+                name: '火星',
+                radius: 1.8,
+                orbitRadius: 38,
+                orbitSpeed: 0.015,
+                color: 0xc1440e,
+                orbitPeriod: 687,
+                description: '公转周期：687地球日'
+            }
+        ];
+        
+        // 创建星空背景
+        function createStarfield() {
+            const starsGeometry = new THREE.BufferGeometry();
+            const starsCount = 10000;
+            const positions = new Float32Array(starsCount * 3);
+            const colors = new Float32Array(starsCount * 3);
+            
+            const color = new THREE.Color();
+            
+            for (let i = 0; i < starsCount * 3; i += 3) {
+                // 位置
+                const radius = 200 + Math.random() * 300;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI;
+                
+                positions[i] = radius * Math.sin(phi) * Math.cos(theta);
+                positions[i + 1] = radius * Math.sin(phi) * Math.sin(theta);
+                positions[i + 2] = radius * Math.cos(phi);
+                
+                // 颜色（不同亮度的白色/黄色）
+                const brightness = 0.5 + Math.random() * 0.5;
+                color.setRGB(brightness, brightness, brightness * (0.8 + Math.random() * 0.2));
+                colors[i] = color.r;
+                colors[i + 1] = color.g;
+                colors[i + 2] = color.b;
+            }
+            
+            starsGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            starsGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            
+            const starsMaterial = new THREE.PointsMaterial({
+                size: 0.3,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.8
+            });
+            
+            const stars = new THREE.Points(starsGeometry, starsMaterial);
+            scene.add(stars);
+            return stars;
+        }
+        
+        // 创建太阳
+        function createSun() {
+            const sunGeometry = new THREE.SphereGeometry(6, 32, 32);
+            const sunMaterial = new THREE.MeshBasicMaterial({
+                color: 0xffff00,
+                emissive: 0xffff00
+            });
+            const sun = new THREE.Mesh(sunGeometry, sunMaterial);
+            sun.userData = { isPlanet: false, name: '太阳' };
+            scene.add(sun);
+            
+            // 添加太阳光晕效果
+            const glowGeometry = new THREE.SphereGeometry(7, 32, 32);
+            const glowMaterial = new THREE.MeshBasicMaterial({
+                color: 0xffaa00,
+                transparent: true,
+                opacity: 0.3,
+                side: THREE.BackSide
+            });
+            const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+            sun.add(glow);
+            
+            return sun;
+        }
+        
+        // 创建行星
+        function createPlanets() {
+            const planets = [];
+            const orbits = [];
+            
+            planetData.forEach((data, index) => {
+                // 创建轨道（圆环）
+                const orbitGeometry = new THREE.RingGeometry(
+                    data.orbitRadius - 0.05,
+                    data.orbitRadius + 0.05,
+                    64
+                );
+                const orbitMaterial = new THREE.MeshBasicMaterial({
+                    color: 0xffffff,
+                    transparent: true,
+                    opacity: 0.15,
+                    side: THREE.DoubleSide
+                });
+                const orbit = new THREE.Mesh(orbitGeometry, orbitMaterial);
+                orbit.rotation.x = -Math.PI / 2;
+                scene.add(orbit);
+                orbits.push(orbit);
+                
+                // 创建行星
+                const planetGeometry = new THREE.SphereGeometry(data.radius, 32, 32);
+                const planetMaterial = new THREE.MeshStandardMaterial({
+                    color: data.color,
+                    roughness: 0.7,
+                    metalness: 0.1
+                });
+                const planet = new THREE.Mesh(planetGeometry, planetMaterial);
+                
+                // 行星初始位置
+                const angle = (Math.PI * 2 * index) / planetData.length;
+                planet.position.x = Math.cos(angle) * data.orbitRadius;
+                planet.position.z = Math.sin(angle) * data.orbitRadius;
+                
+                // 存储行星数据
+                planet.userData = {
+                    isPlanet: true,
+                    name: data.name,
+                    orbitRadius: data.orbitRadius,
+                    orbitSpeed: data.orbitSpeed,
+                    orbitPeriod: data.orbitPeriod,
+                    description: data.description,
+                    angle: angle
+                };
+                
+                scene.add(planet);
+                planets.push(planet);
+            });
+            
+            return { planets, orbits };
+        }
+        
+        // 光源
+        function createLights() {
+            // 环境光
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+            scene.add(ambientLight);
+            
+            // 点光源（太阳光）
+            const pointLight = new THREE.PointLight(0xffffff, 2, 300);
+            pointLight.position.set(0, 0, 0);
+            scene.add(pointLight);
+        }
+        
+        // 射线检测（点击选择行星）
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let selectedPlanet = null;
+        const planetNameEl = document.getElementById('planet-name');
+        const orbitPeriodEl = document.getElementById('orbit-period');
+        
+        function onMouseClick(event) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            
+            raycaster.setFromCamera(mouse, camera);
+            
+            const intersects = raycaster.intersectObjects(planets);
+            
+            if (intersects.length > 0) {
+                const clickedObject = intersects[0].object;
+                if (clickedObject.userData.isPlanet) {
+                    selectedPlanet = clickedObject;
+                    updateInfoPanel(clickedObject);
+                }
+            }
+        }
+        
+        function updateInfoPanel(planet) {
+            planetNameEl.textContent = planet.userData.name;
+            orbitPeriodEl.textContent = planet.userData.description;
+        }
+        
+        renderer.domElement.addEventListener('click', onMouseClick);
+        
+        // 创建场景元素
+        const starfield = createStarfield();
+        const sun = createSun();
+        const { planets, orbits } = createPlanets();
+        createLights();
+        
+        // 窗口大小调整
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        // 动画循环
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // 自动旋转
+            if (autoRotate) {
+                const angle = 0.003;
+                const radius = Math.sqrt(
+                    camera.position.x ** 2 + 
+                    camera.position.z ** 2
+                );
+                const currentAngle = Math.atan2(camera.position.z, camera.position.x);
+                const newAngle = currentAngle + angle;
+                
+                camera.position.x = Math.cos(newAngle) * radius;
+                camera.position.z = Math.sin(newAngle) * radius;
+                camera.lookAt(0, 0, 0);
+            }
+            
+            // 行星公转
+            planets.forEach(planet => {
+                const data = planet.userData;
+                data.angle += data.orbitSpeed;
+                planet.position.x = Math.cos(data.angle) * data.orbitRadius;
+                planet.position.z = Math.sin(data.angle) * data.orbitRadius;
+                
+                // 行星自转
+                planet.rotation.y += 0.01;
+            });
+            
+            // 太阳自转
+            sun.rotation.y += 0.005;
+            
+            // 选中行星的高亮效果
+            planets.forEach(planet => {
+                if (planet === selectedPlanet) {
+                    planet.material.emissive = new THREE.Color(0x444444);
+                } else {
+                    planet.material.emissive = new THREE.Color(0x000000);
+                }
+            });
+            
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        
+        animate();
+    </script>
+</body>
+</html>
